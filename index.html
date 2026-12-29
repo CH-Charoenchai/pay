@@ -73,7 +73,7 @@ function render(){
     const card=it.kind!=='card'?'':`<div class="seg">${[['min','ขั้นต่ำ '+fmt(e.min_pay)],['full','เต็ม '+fmt(p.owed)],['custom','กำหนดเอง']].map(([v,t])=>`<button class="${e.mode===v?'dark':''}" aria-pressed="${e.mode===v}" data-mode="${v}">${t}</button>`).join('')}</div>${e.mode==='custom'?`<input type="number" min="0" inputmode="decimal" aria-label="ยอดที่จะจ่าย" data-custom value="${e.custom}">`:''}<small>ยกไปเดือนหน้า ${fmt(p.carry)} (ยังไม่รวมดอกเบี้ย)</small>`;
     return `<div class="row ${e.paid?'paid':''}" data-id="${it.id}"><div class="line"><input type="checkbox" data-paid aria-label="จ่ายแล้ว" ${e.paid?'checked':''}><button class="name" data-edit>${esc(it.name)}<br><small>${sub}</small></button><b>−${fmt(p.pay)}</b></div>${card}<div style="text-align:right"><small>เหลือ ${fmt(left)}</small></div></div>`}).join('');
   const d=new Date(month+'-01T00:00');
-  app.innerHTML=`<div class="line">${duck}<button data-go="-1" aria-label="เดือนก่อน">‹</button><b>${d.toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</b><button data-go="1" aria-label="เดือนถัดไป">›</button></div>
+  app.innerHTML=`<div class="line"><button data-home aria-label="กลับไปเดือนปัจจุบัน" style="background:none;padding:0">${duck}</button><button data-go="-1" aria-label="เดือนก่อน">‹</button><b>${d.toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</b><button data-go="1" aria-label="เดือนถัดไป">›</button></div>
   <div class="card" style="background:#cdeedb"><div class="line"><b>เงินเข้า</b><b style="font-size:28px">${fmt(income)}</b></div>${incs.map(p=>`<div class="line" data-id="${p.it.id}"><button class="name" data-edit>${esc(p.it.name)} <small>วันที่ ${p.it.due_day}</small></button><b>${fmt(p.pay)}</b></div>`).join('')}<button data-addincome style="background:#fff;width:100%">+ เพิ่มเงินเข้า</button></div>
   <div class="card"><div class="line"><b>ค่าใช้จ่ายรวม</b><b style="font-size:24px">${fmt(sum)}</b></div>${rows||'<p>ยังไม่มีรายการ กด “เพิ่มรายจ่าย” ได้เลย</p>'}</div>
   <div class="card line dark"><span>${left<0?'เงินไม่พอ':'ยังเหลือนะ'}</span><b style="font-size:32px;color:${left<0?'#ffb4a8':'#fff'}">${fmt(left)}</b></div>
@@ -116,6 +116,8 @@ function itemForm(p,inc){
 }
 app.onclick=async ev=>{
   const b=ev.target.closest('button,[data-paid]');if(!b)return;
+  if('home' in b.dataset){month=key(now.getFullYear()*12+now.getMonth());await load(false);
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('[data-home]').animate([0,-18,16,-10,0].map((r,i)=>({transform:`rotate(${r}deg) translateY(${i%2?-6:0}px)`})),600);return}
   if(b.dataset.go){month=key(idx(month)+ +b.dataset.go);return load(false)}
   if('add' in b.dataset)return itemForm();
   if('addincome' in b.dataset)return itemForm(null,true);
