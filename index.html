@@ -1,0 +1,130 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เป็ดวางแผนเงิน</title>
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fff7ec;color:#4a3428;font-family:Mali,sans-serif}
+main{max-width:430px;margin:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+button,input{font:inherit;color:inherit;box-sizing:border-box;min-height:44px}
+button{border:0;border-radius:99px;background:#fdeee0;padding:0 14px;cursor:pointer}
+input{width:100%;border:1px solid #f3dccb;border-radius:12px;padding:0 12px;background:#fff}
+.dark{background:#4a3428;color:#fff;font-weight:700}
+.card{background:#fff;border-radius:24px;padding:14px 16px;box-shadow:0 10px 30px #965a281a}
+.card.dark{background:#4a3428}
+.line{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row{border-top:1px solid #f3dccb;padding:10px 0}.paid{opacity:.55}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0;font-size:13px}
+.seg button{padding:0 4px}small{color:#76594a}.name{background:none;text-align:left;flex:1;padding:0;border-radius:0}
+input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none}
+dialog{border:0;border-radius:24px;width:min(360px,90vw);background:#fff;color:inherit}
+label{display:block;margin:8px 0;font-size:14px}[hidden]{display:none!important}
+</style></head><body><main id="app">กำลังโหลด…</main><dialog id="dlg"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL='https://capxbjbmkhbowuxsjfah.supabase.co', SUPABASE_KEY='sb_publishable_VSf-OU5fcep1hGyxI7B9hw_0sKuS7L0';
+const $=s=>document.querySelector(s), app=$('#app'), dlg=$('#dlg');
+const fmt=n=>Number(n).toLocaleString('th-TH',{maximumFractionDigits:2});
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const idx=m=>{const[y,n]=m.split('-');return y*12+ +n-1};
+const key=i=>Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0');
+const now=new Date();let month=key(now.getFullYear()*12+now.getMonth());
+let db,items=[],entries=[],months=[];
+const duck='<svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#4a3428" stroke-width="3"><circle cx="32" cy="34" r="26" fill="#ffd94a"/><ellipse cx="32" cy="42" rx="13" ry="7" fill="#ff9f43"/></g><circle cx="22" cy="28" r="4" fill="#4a3428"/><circle cx="42" cy="28" r="4" fill="#4a3428"/></svg>';
+async function q(p){const{data,error}=await p;if(error){alert('บันทึกหรือโหลดไม่สำเร็จ: '+error.message);throw error}return data}
+async function all(t){return q(db.from(t).select('*').range(0,9999))}
+async function load(){
+  [items,entries,months]=await Promise.all(['items','entries','months'].map(all));
+  // สร้างข้อมูลรายเดือนที่ยังไม่มี ตั้งแต่เดือนเริ่มถึงเดือนที่เปิดดู
+  const add=[];
+  for(const it of items)for(let i=idx(it.start_month);i<=idx(month);i++){
+    const m=key(i), first=m===it.start_month;
+    if(it.end_month&&m>=it.end_month)break;
+    if(it.kind==='inst'&&it.first_no+i-idx(it.start_month)>it.total)break;
+    if(!entries.some(e=>e.item_id===it.id&&e.month===m))
+      add.push({item_id:it.id,month:m,amount:it.kind==='card'&&!first?0:it.amount,min_pay:it.min_pay});
+  }
+  if(add.length){await q(db.from('entries').upsert(add,{ignoreDuplicates:true}));entries=await all('entries')}
+  if(month<=key(now.getFullYear()*12+now.getMonth())&&!months.some(x=>x.month===month)){
+    const prev=months.filter(x=>x.month<month).sort((a,b)=>b.month.localeCompare(a.month))[0];
+    if(prev){const r={month,income:prev.income};await q(db.from('months').insert(r));months.push(r)}
+  }
+  render();
+}
+function plan(it){ // ยอดค้างยกมา + ยอดใหม่ - ยอดจ่าย ไล่ทีละเดือน
+  let carry=0,r;
+  for(const e of entries.filter(e=>e.item_id===it.id&&e.month<=month).sort((a,b)=>a.month.localeCompare(b.month))){
+    const owed=(it.kind==='card'?carry:0)+ +e.amount;
+    let pay=owed;
+    if(it.kind==='card'&&e.mode==='min')pay=Math.min(+e.min_pay,owed);
+    if(it.kind==='card'&&e.mode==='custom')pay=Math.min(+e.custom,owed);
+    carry=owed-pay;if(e.month===month)r={it,e,owed,pay,carry};
+  }
+  return r;
+}
+const incomeOf=m=>+(months.filter(x=>x.month<=m).sort((a,b)=>b.month.localeCompare(a.month))[0]?.income||0);
+function render(){
+  const list=items.map(plan).filter(p=>p).sort((a,b)=>a.it.due_day-b.it.due_day);
+  const income=incomeOf(month), sum=list.reduce((s,p)=>s+p.pay,0);
+  let left=income;
+  const rows=list.map(p=>{const{it,e}=p;left-=p.pay;
+    const sub='วันที่ '+it.due_day+(it.kind==='inst'?' งวด '+(it.first_no+idx(month)-idx(it.start_month))+'/'+it.total:'');
+    const card=it.kind!=='card'?'':`<div class="seg">${[['min','ขั้นต่ำ '+fmt(e.min_pay)],['full','เต็ม '+fmt(p.owed)],['custom','กำหนดเอง']].map(([v,t])=>`<button class="${e.mode===v?'dark':''}" aria-pressed="${e.mode===v}" data-mode="${v}">${t}</button>`).join('')}</div>${e.mode==='custom'?`<input type="number" min="0" inputmode="decimal" aria-label="ยอดที่จะจ่าย" data-custom value="${e.custom}">`:''}<small>ยกไปเดือนหน้า ${fmt(p.carry)} (ยังไม่รวมดอกเบี้ย)</small>`;
+    return `<div class="row ${e.paid?'paid':''}" data-id="${it.id}"><div class="line"><input type="checkbox" data-paid aria-label="จ่ายแล้ว" ${e.paid?'checked':''}><button class="name" data-edit>${esc(it.name)}<br><small>${sub}</small></button><b>−${fmt(p.pay)}</b></div>${card}<div style="text-align:right"><small>เหลือ ${fmt(left)}</small></div></div>`}).join('');
+  const d=new Date(month+'-01T00:00');
+  app.innerHTML=`<div class="line">${duck}<button data-go="-1" aria-label="เดือนก่อน">‹</button><b>${d.toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</b><button data-go="1" aria-label="เดือนถัดไป">›</button></div>
+  <button class="card line" data-income style="background:#cdeedb"><span>เงินเข้า (แตะเพื่อแก้)</span><b style="font-size:28px">${fmt(income)}</b></button>
+  <div class="card"><div class="line"><b>ค่าใช้จ่ายรวม</b><b style="font-size:24px">${fmt(sum)}</b></div>${rows||'<p>ยังไม่มีรายการ กด “เพิ่มรายการ” ได้เลย</p>'}</div>
+  <div class="card line dark"><span>${left<0?'เงินไม่พอ':'ยังเหลือนะ'}</span><b style="font-size:32px;color:${left<0?'#ffb4a8':'#fff'}">${fmt(left)}</b></div>
+  <button data-add>+ เพิ่มรายการ</button>`;
+}
+const field=(n,t,v='',a='type="number" min="0" step="any"')=>`<label data-f="${n}">${t}<input name="${n}" value="${v}" ${a} required></label>`;
+function open(html,save){dlg.innerHTML=`<form>${html}<p class="line"><button type="button" data-close>ยกเลิก</button><button class="dark">บันทึก</button></p></form>`;
+  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
+  dlg.querySelector('form').onsubmit=async ev=>{ev.preventDefault();await save(Object.fromEntries(new FormData(ev.target)));dlg.close();load()};dlg.showModal()}
+function itemForm(p){
+  const it=p?.it;let kind=it?.kind||'fixed';
+  open(`<div class="seg" ${it?'hidden':''}>${[['fixed','ประจำ'],['inst','ผ่อน'],['card','บัตร']].map(([v,t])=>`<button type="button" data-kind="${v}">${t}</button>`).join('')}</div>`+
+    field('amount',kind==='card'?(p?'ยอดใหม่ของเดือนนี้':'ยอดค้างตอนนี้'):'ยอดเงิน (บาท)',p?.e.amount)+
+    field('name','ชื่อรายการ',it?esc(it.name):'','maxlength="60"')+
+    field('due_day','จ่ายทุกวันที่',it?.due_day,'type="number" min="1" max="31"')+
+    field('min_pay','ยอดขั้นต่ำ',p?.e.min_pay)+
+    field('first_no','เดือนนี้งวดที่',it?.first_no,'type="number" min="1"')+
+    field('total','จำนวนงวดทั้งหมด',it?.total,'type="number" min="1"')+
+    (it?'<button type="button" data-stop>หยุดรายการนี้ตั้งแต่เดือนนี้</button>':''),
+  async f=>{
+    const amount=+f.amount,min_pay=+f.min_pay||0;
+    if(!it){await q(db.from('items').insert({name:f.name,kind,amount,min_pay,due_day:+f.due_day,start_month:month,first_no:+f.first_no||null,total:+f.total||null}));return}
+    const up={name:f.name,due_day:+f.due_day,min_pay};
+    if(kind!=='card')up.amount=amount;
+    await q(db.from('items').update(up).eq('id',it.id));
+    let u=db.from('entries').update(kind==='card'?{amount,min_pay}:{amount}).eq('item_id',it.id);
+    await q(kind==='card'?u.eq('month',month):u.gte('month',month));
+  });
+  const show=()=>{
+    for(const[n,k]of[['min_pay','card'],['first_no','inst'],['total','inst']]){
+      const l=dlg.querySelector(`[data-f=${n}]`),on=kind===k&&!(it&&k==='inst');l.hidden=!on;l.firstElementChild.disabled=!on}
+    if(!it)dlg.querySelector('[data-f=amount]').firstChild.textContent=kind==='card'?'ยอดค้างตอนนี้':'ยอดเงิน (บาท)';
+    dlg.querySelectorAll('[data-kind]').forEach(b=>b.className=b.dataset.kind===kind?'dark':'')};
+  dlg.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{kind=b.dataset.kind;show()});show();
+  const stop=dlg.querySelector('[data-stop]');
+  if(stop)stop.onclick=async()=>{if(!confirm('หยุดรายการนี้ตั้งแต่เดือนนี้?'))return;
+    await q(db.from('items').update({end_month:month}).eq('id',it.id));
+    await q(db.from('entries').delete().eq('item_id',it.id).gte('month',month));dlg.close();load()};
+}
+app.onclick=async ev=>{
+  const b=ev.target.closest('button,[data-paid]');if(!b)return;
+  if(b.dataset.go){month=key(idx(month)+ +b.dataset.go);return load()}
+  if('add' in b.dataset)return itemForm();
+  if('income' in b.dataset)return open(field('income','เงินเข้าเดือนนี้',incomeOf(month)),f=>q(db.from('months').upsert({month,income:+f.income},{onConflict:'user_id,month'})));
+  const id=b.closest('[data-id]')?.dataset.id;if(!id)return;
+  if('edit' in b.dataset)return itemForm(plan(items.find(i=>i.id===id)));
+  const change=b.dataset.mode?{mode:b.dataset.mode}:'paid' in b.dataset?{paid:b.checked}:null;
+  if(change){await q(db.from('entries').update(change).eq('item_id',id).eq('month',month));load()}
+};
+app.onchange=async ev=>{if('custom' in ev.target.dataset){
+  await q(db.from('entries').update({custom:Math.max(0,+ev.target.value)}).eq('item_id',ev.target.closest('[data-id]').dataset.id).eq('month',month));load()}};
+function login(){app.innerHTML=`${duck}<form class="card">${field('email','อีเมล','','type="email"')}${field('password','รหัสผ่าน','','type="password"')}<button class="dark">เข้าสู่ระบบ</button></form>`;
+  app.querySelector('form').onsubmit=async ev=>{ev.preventDefault();await q(db.auth.signInWithPassword(Object.fromEntries(new FormData(ev.target))));load()}}
+if(!SUPABASE_URL.startsWith('http'))app.textContent='ยังไม่ได้ใส่ SUPABASE_URL และ SUPABASE_KEY ในไฟล์ index.html';
+else{db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);db.auth.getSession().then(({data})=>data.session?load():login())}
+</script></body></html>
