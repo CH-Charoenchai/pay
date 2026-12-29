@@ -18,6 +18,15 @@ input{width:100%;border:1px solid #f3dccb;border-radius:12px;padding:0 12px;back
 input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none}
 dialog{border:0;border-radius:24px;width:min(360px,90vw);background:#fff;color:inherit}
 label{display:block;margin:8px 0;font-size:14px}[hidden]{display:none!important}
+main,dialog{text-align:center}
+input{font-size:16px!important;text-align:left}
+label{text-align:left}
+main>svg{align-self:center}
+.line>svg{flex-basis:100%}
+.line{justify-content:center;flex-wrap:wrap}
+.row .line,[data-id].line{flex-direction:column;gap:2px}
+.row>div[style]{text-align:center!important}
+.name{text-align:center;flex:none;width:100%}
 </style></head><body><main id="app">กำลังโหลด…</main><dialog id="dlg"></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -31,9 +40,12 @@ const now=new Date();let month=key(now.getFullYear()*12+now.getMonth());
 let db,items=[],entries=[];
 const duck='<svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#4a3428" stroke-width="3"><circle cx="32" cy="34" r="26" fill="#ffd94a"/><ellipse cx="32" cy="42" rx="13" ry="7" fill="#ff9f43"/></g><circle cx="22" cy="28" r="4" fill="#4a3428"/><circle cx="42" cy="28" r="4" fill="#4a3428"/></svg>';
 async function q(p){const{data,error}=await p;if(error){alert('บันทึกหรือโหลดไม่สำเร็จ: '+error.message);throw error}return data}
-async function all(t){return q(db.from(t).select('*').range(0,9999))}
-async function load(){
-  [items,entries]=await Promise.all(['items','entries'].map(all));
+async function all(t){const out=[];for(let i=0;;i+=1000){const d=await q(db.from(t).select('*').order(t==='items'?'id':'item_id').order(t==='items'?'id':'month').range(i,i+999));out.push(...d);if(d.length<1000)return out}}
+let chain=Promise.resolve();
+const save=fn=>chain=chain.then(fn).catch(()=>{}); // บันทึกเบื้องหลังตามลำดับ
+const cache=()=>{try{localStorage.setItem('duck',JSON.stringify({items,entries}))}catch{}};
+async function load(fetch=true){
+  if(fetch){await chain;[items,entries]=await Promise.all(['items','entries'].map(all))}
   // สร้างข้อมูลรายเดือนที่ยังไม่มี ตั้งแต่เดือนเริ่มถึงเดือนที่เปิดดู
   const add=[];
   for(const it of items)for(let i=idx(it.start_month);i<=idx(month);i++){
@@ -43,8 +55,8 @@ async function load(){
     if(!entries.some(e=>e.item_id===it.id&&e.month===m))
       add.push({item_id:it.id,month:m,amount:it.kind==='card'&&!first?0:it.amount,min_pay:it.min_pay});
   }
-  if(add.length){await q(db.from('entries').upsert(add,{ignoreDuplicates:true}));entries=await all('entries')}
-  render();
+  if(add.length){entries.push(...add.map(a=>({mode:'full',custom:0,paid:false,...a})));save(()=>q(db.from('entries').upsert(add,{ignoreDuplicates:true})))}
+  cache();render();
 }
 function plan(it){ // ยอดค้างยกมา + ยอดใหม่ - ยอดจ่าย ไล่ทีละเดือน
   let carry=0,r;
@@ -110,18 +122,20 @@ function itemForm(p,inc){
 }
 app.onclick=async ev=>{
   const b=ev.target.closest('button,[data-paid]');if(!b)return;
-  if(b.dataset.go){month=key(idx(month)+ +b.dataset.go);return load()}
+  if(b.dataset.go){month=key(idx(month)+ +b.dataset.go);return load(false)}
   if('add' in b.dataset)return itemForm();
   if('addincome' in b.dataset)return itemForm(null,true);
   const id=b.closest('[data-id]')?.dataset.id;if(!id)return;
   if('edit' in b.dataset)return itemForm(plan(items.find(i=>i.id===id)));
   const change=b.dataset.mode?{mode:b.dataset.mode}:'paid' in b.dataset?{paid:b.checked}:null;
-  if(change){await q(db.from('entries').update(change).eq('item_id',id).eq('month',month));load()}
+  if(change)patch(id,change);
 };
-app.onchange=async ev=>{if('custom' in ev.target.dataset){
-  await q(db.from('entries').update({custom:Math.max(0,+ev.target.value)}).eq('item_id',ev.target.closest('[data-id]').dataset.id).eq('month',month));load()}};
+function patch(id,change){const m=month;Object.assign(entries.find(e=>e.item_id===id&&e.month===m),change);cache();render();
+  save(()=>q(db.from('entries').update(change).eq('item_id',id).eq('month',m)))}
+app.onchange=ev=>{if('custom' in ev.target.dataset)patch(ev.target.closest('[data-id]').dataset.id,{custom:Math.max(0,+ev.target.value)})};
 function login(){app.innerHTML=`${duck}<form class="card">${field('email','อีเมล','','type="email"')}${field('password','รหัสผ่าน','','type="password"')}<button class="dark">เข้าสู่ระบบ</button></form>`;
   app.querySelector('form').onsubmit=async ev=>{ev.preventDefault();await q(db.auth.signInWithPassword(Object.fromEntries(new FormData(ev.target))));load()}}
 if(!SUPABASE_URL.startsWith('http'))app.textContent='ยังไม่ได้ใส่ SUPABASE_URL และ SUPABASE_KEY ในไฟล์ index.html';
-else{db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);db.auth.getSession().then(({data})=>data.session?load():login())}
+else{db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);db.auth.getSession().then(({data})=>{if(!data.session){localStorage.removeItem('duck');return login()}
+  try{const c=JSON.parse(localStorage.getItem('duck'));if(c){({items,entries}=c);render()}}catch{}load()})}
 </script></body></html>
