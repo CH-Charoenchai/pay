@@ -12,7 +12,7 @@ input{width:100%;border:1px solid #f3dccb;border-radius:12px;padding:0 12px;back
 .card{background:#fff;border-radius:24px;padding:14px 16px;box-shadow:0 10px 30px #965a281a}
 .card.dark{background:#4a3428}
 .line{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.row{border-top:1px solid #f3dccb;padding:10px 0}.paid{opacity:.55}
+.row{border-top:1px solid #f3dccb;padding:10px 0}.paid{background:#dff5e3}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0;font-size:13px}
 .seg button{padding:0 4px}small{color:#76594a}.name{background:none;text-align:left;flex:1;padding:0;border-radius:0}
 input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none}
@@ -20,6 +20,11 @@ dialog{border:0;border-radius:24px;width:min(360px,90vw);background:#fff;color:i
 label{display:block;margin:8px 0;font-size:14px}[hidden]{display:none!important}
 input{font-size:16px!important}
 main>svg{align-self:center}
+.row{padding:2px 6px;margin:0 -6px;font-size:14px}.row .line{gap:6px}
+.row .name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row b,.row .left{white-space:nowrap}.row .left{font-size:12px;min-width:68px;text-align:right}
+.row .seg{margin:2px 0}.row .seg button{min-height:36px;font-size:12px}
+.row [data-move]{padding:0;min-width:36px}
 *{touch-action:manipulation}
 main form>button{display:block;margin:8px auto 0}
 </style></head><body><main id="app">กำลังโหลด…</main><dialog id="dlg"></dialog>
@@ -71,12 +76,12 @@ function render(){
   const income=incs.reduce((s,p)=>s+p.pay,0), sum=list.reduce((s,p)=>s+p.pay,0);
   let left=income;
   const rows=list.map(p=>{const{it,e}=p;left-=p.pay;
-    const sub='วันที่ '+it.due_day+(it.kind==='once'?' ครั้งเดียว':'')+(it.kind==='inst'?' งวด '+(it.first_no+idx(month)-idx(it.start_month))+'/'+it.total:'');
-    const card=it.kind!=='card'?'':`<div class="seg">${[['min','ขั้นต่ำ '+fmt(e.min_pay)],['full','เต็ม '+fmt(p.owed)],['custom','กำหนดเอง']].map(([v,t])=>`<button class="${e.mode===v?'dark':''}" aria-pressed="${e.mode===v}" data-mode="${v}">${t}</button>`).join('')}</div>${e.mode==='custom'?`<input type="number" min="0" inputmode="decimal" aria-label="ยอดที่จะจ่าย" data-custom value="${e.custom}">`:''}<small>ยกไปเดือนหน้า ${fmt(p.carry)} (ยังไม่รวมดอกเบี้ย)</small>`;
-    return `<div class="row ${e.paid?'paid':''}" data-id="${it.id}"><div class="line"><input type="checkbox" data-paid aria-label="จ่ายแล้ว" ${e.paid?'checked':''}><button class="name" data-edit>${esc(it.name)}<br><small>${sub}</small></button><b>−${fmt(p.pay)}</b>${sorting?'<button data-move="-1" aria-label="เลื่อนขึ้น">▲</button><button data-move="1" aria-label="เลื่อนลง">▼</button>':''}</div>${card}<div style="text-align:right"><small>เหลือ ${fmt(left)}</small></div></div>`}).join('');
+    const sub='ว.'+it.due_day+(it.kind==='once'?' ครั้งเดียว':'')+(it.kind==='inst'?' งวด '+(it.first_no+idx(month)-idx(it.start_month))+'/'+it.total:'');
+    const card=it.kind!=='card'?'':`<div class="seg">${[['min','ขั้นต่ำ '+fmt(e.min_pay)],['full','เต็ม '+fmt(p.owed)],['custom','กำหนดเอง']].map(([v,t])=>`<button class="${e.mode===v?'dark':''}" aria-pressed="${e.mode===v}" data-mode="${v}">${t}</button>`).join('')}</div>${e.mode==='custom'?`<input type="number" min="0" inputmode="decimal" aria-label="ยอดที่จะจ่าย" data-custom value="${e.custom}">`:''}${p.carry>0?`<small>ยกไปเดือนหน้า ${fmt(p.carry)}</small>`:''}`;
+    return `<div class="row ${e.paid?'paid':''}" data-id="${it.id}"><div class="line"><input type="checkbox" data-paid aria-label="จ่ายแล้ว" ${e.paid?'checked':''}><button class="name" data-edit>${esc(it.name)} <small>${sub}</small></button><b>−${fmt(p.pay)}</b>${sorting?'<button data-move="-1" aria-label="เลื่อนขึ้น">▲</button><button data-move="1" aria-label="เลื่อนลง">▼</button>':''}<small class="left">เหลือ ${fmt(left)}</small></div>${card}</div>`}).join('');
   const d=new Date(month+'-01T00:00');
   app.innerHTML=`<div class="line"><button data-home aria-label="กลับไปเดือนปัจจุบัน" style="background:none;padding:0">${duck}</button><button data-go="-1" aria-label="เดือนก่อน">‹</button><b>${d.toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</b><button data-go="1" aria-label="เดือนถัดไป">›</button></div>
-  <div class="card" style="background:#cdeedb"><button class="line" data-toggle aria-expanded="${incOpen}" style="background:none;padding:0;width:100%;border-radius:0"><b>เงินเข้า ${incOpen?'▴':'▾'}</b><b style="font-size:28px">${fmt(income)}</b></button>${incOpen?incs.map(p=>`<div class="line" data-id="${p.it.id}"><button class="name" data-edit>${esc(p.it.name)} <small>วันที่ ${p.it.due_day}</small></button><b>${fmt(p.pay)}</b></div>`).join('')+`<button data-addincome style="background:#fff;width:100%">+ เพิ่มเงินเข้า</button>`:''}</div>
+  <div class="card" style="background:#ffd94a"><button class="line" data-toggle aria-expanded="${incOpen}" style="background:none;padding:0;width:100%;border-radius:0"><b>เงินเข้า ${incOpen?'▴':'▾'}</b><b style="font-size:28px">${fmt(income)}</b></button>${incOpen?incs.map(p=>`<div class="line" data-id="${p.it.id}"><button class="name" data-edit>${esc(p.it.name)} <small>วันที่ ${p.it.due_day}</small></button><b>${fmt(p.pay)}</b></div>`).join('')+`<button data-addincome style="background:#fff;width:100%">+ เพิ่มเงินเข้า</button>`:''}</div>
   <div class="card"><div class="line"><b>ค่าใช้จ่ายรวม</b><b style="font-size:24px">${fmt(sum)}</b></div>${list.length>1?`<div style="text-align:right"><button data-sort style="font-size:13px">${sorting?'เสร็จ':'จัดลำดับ'}</button></div>`:''}${rows||'<p>ยังไม่มีรายการ กด “เพิ่มรายจ่าย” ได้เลย</p>'}</div>
   <div class="card line dark"><span>${left<0?'เงินไม่พอ':'ยังเหลือนะ'}</span><b style="font-size:32px;color:${left<0?'#ffb4a8':'#fff'}">${fmt(left)}</b></div>
   <button data-add>+ เพิ่มรายจ่าย</button>`;
