@@ -87,8 +87,8 @@ function itemForm(p,inc){
   const it=p?.it;if(it)inc=it.kind==='income';let kind=it?.kind||(inc?'income':'fixed');
   const types=inc?[['income','ทุกเดือน'],['income1','ครั้งเดียว']]:[['fixed','ประจำ'],['inst','ผ่อน'],['card','บัตร'],['once','ครั้งเดียว']];
   open(`<div class="seg" style="grid-template-columns:repeat(${types.length},1fr)" ${it?'hidden':''}>${types.map(([v,t])=>`<button type="button" data-kind="${v}">${t}</button>`).join('')}</div>`+
-    field('amount',kind==='card'?(p?'ยอดใหม่ของเดือนนี้':'ยอดค้างตอนนี้'):'ยอดเงิน (บาท)',p?.e.amount)+
     field('name',inc?'ชื่อเงินเข้า':'ชื่อรายการ',it?esc(it.name):'','maxlength="60"')+
+    field('amount',kind==='card'?(p?'ยอดใหม่ของเดือนนี้':'ยอดค้างตอนนี้'):'ยอดเงิน (บาท)',p?.e.amount)+
     field('due_day',inc?'เงินเข้าวันที่':'จ่ายวันที่',it?.due_day,'type="number" min="1" max="31"')+
     field('min_pay','ยอดขั้นต่ำ',p?.e.min_pay)+
     field('first_no','เดือนนี้งวดที่',it?.first_no,'type="number" min="1"')+
