@@ -20,6 +20,7 @@ dialog{border:0;border-radius:24px;width:min(360px,90vw);background:#fff;color:i
 label{display:block;margin:8px 0;font-size:14px}[hidden]{display:none!important}
 input{font-size:16px!important}
 main>svg{align-self:center}
+*{touch-action:manipulation}
 main form>button{display:block;margin:8px auto 0}
 </style></head><body><main id="app">กำลังโหลด…</main><dialog id="dlg"></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -31,7 +32,7 @@ const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const idx=m=>{const[y,n]=m.split('-');return y*12+ +n-1};
 const key=i=>Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0');
 const now=new Date();let month=key(now.getFullYear()*12+now.getMonth());
-let db,items=[],entries=[];
+let db,items=[],entries=[],incOpen=false,sorting=false;
 const duck='<svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#4a3428" stroke-width="3"><circle cx="32" cy="34" r="26" fill="#ffd94a"/><ellipse cx="32" cy="42" rx="13" ry="7" fill="#ff9f43"/></g><circle cx="22" cy="28" r="4" fill="#4a3428"/><circle cx="42" cy="28" r="4" fill="#4a3428"/></svg>';
 async function q(p){const{data,error}=await p;if(error){alert('บันทึกหรือโหลดไม่สำเร็จ: '+error.message);throw error}return data}
 async function all(t){const out=[];for(let i=0;;i+=1000){const d=await q(db.from(t).select('*').order(t==='items'?'id':'item_id').order(t==='items'?'id':'month').range(i,i+999));out.push(...d);if(d.length<1000)return out}}
@@ -63,19 +64,20 @@ function plan(it){ // ยอดค้างยกมา + ยอดใหม่ 
   }
   return r;
 }
+const cmp=(a,b)=>(a.sort??1e9)-(b.sort??1e9)||a.due_day-b.due_day;
 function render(){
-  const all_=items.map(plan).filter(p=>p).sort((a,b)=>a.it.due_day-b.it.due_day);
+  const all_=items.map(plan).filter(p=>p).sort((a,b)=>cmp(a.it,b.it));
   const list=all_.filter(p=>p.it.kind!=='income'), incs=all_.filter(p=>p.it.kind==='income');
   const income=incs.reduce((s,p)=>s+p.pay,0), sum=list.reduce((s,p)=>s+p.pay,0);
   let left=income;
   const rows=list.map(p=>{const{it,e}=p;left-=p.pay;
     const sub='วันที่ '+it.due_day+(it.kind==='once'?' ครั้งเดียว':'')+(it.kind==='inst'?' งวด '+(it.first_no+idx(month)-idx(it.start_month))+'/'+it.total:'');
     const card=it.kind!=='card'?'':`<div class="seg">${[['min','ขั้นต่ำ '+fmt(e.min_pay)],['full','เต็ม '+fmt(p.owed)],['custom','กำหนดเอง']].map(([v,t])=>`<button class="${e.mode===v?'dark':''}" aria-pressed="${e.mode===v}" data-mode="${v}">${t}</button>`).join('')}</div>${e.mode==='custom'?`<input type="number" min="0" inputmode="decimal" aria-label="ยอดที่จะจ่าย" data-custom value="${e.custom}">`:''}<small>ยกไปเดือนหน้า ${fmt(p.carry)} (ยังไม่รวมดอกเบี้ย)</small>`;
-    return `<div class="row ${e.paid?'paid':''}" data-id="${it.id}"><div class="line"><input type="checkbox" data-paid aria-label="จ่ายแล้ว" ${e.paid?'checked':''}><button class="name" data-edit>${esc(it.name)}<br><small>${sub}</small></button><b>−${fmt(p.pay)}</b></div>${card}<div style="text-align:right"><small>เหลือ ${fmt(left)}</small></div></div>`}).join('');
+    return `<div class="row ${e.paid?'paid':''}" data-id="${it.id}"><div class="line"><input type="checkbox" data-paid aria-label="จ่ายแล้ว" ${e.paid?'checked':''}><button class="name" data-edit>${esc(it.name)}<br><small>${sub}</small></button><b>−${fmt(p.pay)}</b>${sorting?'<button data-move="-1" aria-label="เลื่อนขึ้น">▲</button><button data-move="1" aria-label="เลื่อนลง">▼</button>':''}</div>${card}<div style="text-align:right"><small>เหลือ ${fmt(left)}</small></div></div>`}).join('');
   const d=new Date(month+'-01T00:00');
   app.innerHTML=`<div class="line"><button data-home aria-label="กลับไปเดือนปัจจุบัน" style="background:none;padding:0">${duck}</button><button data-go="-1" aria-label="เดือนก่อน">‹</button><b>${d.toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</b><button data-go="1" aria-label="เดือนถัดไป">›</button></div>
-  <div class="card" style="background:#cdeedb"><div class="line"><b>เงินเข้า</b><b style="font-size:28px">${fmt(income)}</b></div>${incs.map(p=>`<div class="line" data-id="${p.it.id}"><button class="name" data-edit>${esc(p.it.name)} <small>วันที่ ${p.it.due_day}</small></button><b>${fmt(p.pay)}</b></div>`).join('')}<button data-addincome style="background:#fff;width:100%">+ เพิ่มเงินเข้า</button></div>
-  <div class="card"><div class="line"><b>ค่าใช้จ่ายรวม</b><b style="font-size:24px">${fmt(sum)}</b></div>${rows||'<p>ยังไม่มีรายการ กด “เพิ่มรายจ่าย” ได้เลย</p>'}</div>
+  <div class="card" style="background:#cdeedb"><button class="line" data-toggle aria-expanded="${incOpen}" style="background:none;padding:0;width:100%;border-radius:0"><b>เงินเข้า ${incOpen?'▴':'▾'}</b><b style="font-size:28px">${fmt(income)}</b></button>${incOpen?incs.map(p=>`<div class="line" data-id="${p.it.id}"><button class="name" data-edit>${esc(p.it.name)} <small>วันที่ ${p.it.due_day}</small></button><b>${fmt(p.pay)}</b></div>`).join('')+`<button data-addincome style="background:#fff;width:100%">+ เพิ่มเงินเข้า</button>`:''}</div>
+  <div class="card"><div class="line"><b>ค่าใช้จ่ายรวม</b><b style="font-size:24px">${fmt(sum)}</b></div>${list.length>1?`<div style="text-align:right"><button data-sort style="font-size:13px">${sorting?'เสร็จ':'จัดลำดับ'}</button></div>`:''}${rows||'<p>ยังไม่มีรายการ กด “เพิ่มรายจ่าย” ได้เลย</p>'}</div>
   <div class="card line dark"><span>${left<0?'เงินไม่พอ':'ยังเหลือนะ'}</span><b style="font-size:32px;color:${left<0?'#ffb4a8':'#fff'}">${fmt(left)}</b></div>
   <button data-add>+ เพิ่มรายจ่าย</button>`;
 }
@@ -119,13 +121,24 @@ app.onclick=async ev=>{
   if('home' in b.dataset){month=key(now.getFullYear()*12+now.getMonth());await load(false);
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('[data-home]').animate([0,-18,16,-10,0].map((r,i)=>({transform:`rotate(${r}deg) translateY(${i%2?-6:0}px)`})),600);return}
   if(b.dataset.go){month=key(idx(month)+ +b.dataset.go);return load(false)}
+  if('toggle' in b.dataset){incOpen=!incOpen;return render()}
+  if('sort' in b.dataset){sorting=!sorting;return render()}
   if('add' in b.dataset)return itemForm();
   if('addincome' in b.dataset)return itemForm(null,true);
   const id=b.closest('[data-id]')?.dataset.id;if(!id)return;
+  if(b.dataset.move)return move(id,+b.dataset.move);
   if('edit' in b.dataset)return itemForm(plan(items.find(i=>i.id===id)));
   const change=b.dataset.mode?{mode:b.dataset.mode}:'paid' in b.dataset?{paid:b.checked}:null;
   if(change)patch(id,change);
 };
+function move(id,step){
+  const order=items.filter(i=>i.kind!=='income').sort(cmp);
+  const shown=order.filter(i=>{const p=plan(i);return p});
+  const a=shown.findIndex(i=>i.id===id), other=shown[a+step];if(!other)return;
+  const x=order.indexOf(shown[a]), y=order.indexOf(other);[order[x],order[y]]=[order[y],order[x]];
+  order.forEach((it,n)=>{if(it.sort!==n){it.sort=n;save(()=>q(db.from('items').update({sort:n}).eq('id',it.id)))}});
+  cache();render();
+}
 function patch(id,change){const m=month;Object.assign(entries.find(e=>e.item_id===id&&e.month===m),change);cache();render();
   save(()=>q(db.from('entries').update(change).eq('item_id',id).eq('month',m)))}
 app.onchange=ev=>{if('custom' in ev.target.dataset)patch(ev.target.closest('[data-id]').dataset.id,{custom:Math.max(0,+ev.target.value)})};
